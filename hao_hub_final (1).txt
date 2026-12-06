@@ -1,0 +1,572 @@
+local UIS,RS,P,Lighting,TS=game:GetService("UserInputService"),game:GetService("RunService"),game:GetService("Players"),game:GetService("Lighting"),game:GetService("TweenService")
+local FK,FB,FG,XL,AY,LO,MB2,UT,AE=Enum.Font.GothamBlack,Enum.Font.GothamBold,Enum.Font.Gotham,Enum.TextXAlignment.Left,Enum.AutomaticSize.Y,Enum.SortOrder.LayoutOrder,Enum.UserInputType.MouseButton2,Enum.UserInputType.Touch,Enum.TextTruncate.AtEnd
+local UF,UN,CR,V3,UD=UDim2.fromOffset,UDim2.new,Color3.fromRGB,Vector3.new,UDim.new
+local me=P.LocalPlayer
+local S={
+Speed=16,
+Jump=50,
+FOV=70,
+FlySpeed=60,
+SpinSpeed=10,
+AimRange=200,
+TargetRange=800,
+NightVision=false,
+Spin=false,
+Air=false,
+AimLock=false,
+SitOnHead=false,
+BackLock=false,
+BackDist=3,
+Orbit=false,
+OrbitDist=8,
+OrbitSpeed=180,
+SitDist=2,
+UnderFeet=false,
+UnderDist=4,
+FakeLag=false,
+BulletTrack=false,
+TrackRange=300,
+LagMs=300,
+LagGap=300,
+AntiFling=false
+}
+local cB     = CR(14,14,22)
+local cP  = CR(26,26,40)
+local cQ = CR(36,36,56)
+local cA = CR(140,95,255)
+local cC= CR(0,200,255)
+local cT   = CR(235,235,245)
+local cS    = CR(140,140,165)
+local cO    = CR(62,62,86)
+local cX  = CR(255,80,100)
+local cW   = Color3.new(1,1,1)
+local bv,pl,plat,airY,nvE
+local pi=1
+local aimH=false
+local function new(c,p,par) local o=Instance.new(c) for k,v in pairs(p) do o[k]=v end o.Parent=par return o end
+local function rc(o,r) new("UICorner",{CornerRadius=UD(0,r or 10)},o) return o end
+local function gc() return me.Character end
+local function hum() local c=gc() return c and c:FindFirstChildOfClass("Humanoid") end
+local function root() local c=gc() return c and c:FindFirstChild("HumanoidRootPart") end
+local function apply() local h=hum() if h then h.WalkSpeed=S.Speed h.JumpPower=S.Jump end end
+local function oth() local t={} for _,p in ipairs(P:GetPlayers()) do if p~=me then t[#t+1]=p end end return t end
+nvE = Lighting:FindFirstChild("HaoNightVision")
+if not nvE then
+nvE = new("ColorCorrectionEffect",{
+Name="HaoNightVision",
+Brightness = 0,
+Contrast = 0,
+Saturation = 0
+},Lighting)
+end
+local nvOrig
+local function nightVision(on)
+if on then
+if not nvOrig then
+nvOrig={
+Brightness=Lighting.Brightness,
+Ambient=Lighting.Ambient,
+OutdoorAmbient=Lighting.OutdoorAmbient,
+ExposureCompensation=Lighting.ExposureCompensation,
+FogEnd=Lighting.FogEnd,
+GlobalShadows=Lighting.GlobalShadows,
+}
+end
+elseif nvOrig then
+for k,v in pairs(nvOrig) do Lighting[k]=v end
+nvOrig=nil
+if nvE then
+nvE.Enabled=false
+end
+end
+end
+RS.RenderStepped:Connect(function()
+if not S.NightVision or not nvOrig then return end
+if not nvE or not nvE.Parent then
+nvE=new("ColorCorrectionEffect",{Name="HaoNightVision"},Lighting)
+end
+nvE.Enabled=true
+nvE.Brightness=0.2
+nvE.Contrast=0.15
+nvE.Saturation=0
+Lighting.Ambient=CR(190,190,190)
+Lighting.OutdoorAmbient=CR(190,190,190)
+Lighting.Brightness=3
+Lighting.ExposureCompensation=0.6
+Lighting.FogEnd=1e6
+Lighting.GlobalShadows=false
+end)
+local function air(on)
+if plat then plat:Destroy() plat=nil end
+local r=root()
+local h=hum()
+if on and r and h then
+airY=r.Position.Y - h.HipHeight - r.Size.Y/2 - 0.5
+plat=new("Part",{Name="AirPlat",Size=V3(8,1,8),Anchored=true,Transparency=1,CanCollide=true},workspace)
+end
+end
+local oAng=0
+RS.Heartbeat:Connect(function(dt)
+local r=root()
+if not r then return end
+if plat then plat.CFrame=CFrame.new(r.Position.X,airY,r.Position.Z) end
+if S.Spin then r.CFrame=r.CFrame*CFrame.Angles(0,math.rad(S.SpinSpeed),0) end
+if S.SitOnHead then
+local tList=oth()
+if pi <= #tList then
+local tpl=tList[pi]
+if tpl and tpl.Character then
+local thd=tpl.Character:FindFirstChild("Head")
+if thd then
+local dst = (thd.Position - r.Position).Magnitude
+if dst < S.TargetRange then
+r.CFrame=thd.CFrame + V3(0,S.SitDist,0)
+end
+end
+end
+end
+end
+if S.BackLock and not S.SitOnHead then
+local tgt=oth()[pi]
+local tr=tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
+if tr and (tr.Position-r.Position).Magnitude<S.TargetRange then
+r.CFrame=tr.CFrame*CFrame.new(0,0,S.BackDist)
+end
+end
+if S.UnderFeet and not S.SitOnHead and not S.BackLock then
+local tgt=oth()[pi]
+local tr=tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
+if tr and (tr.Position-r.Position).Magnitude<S.TargetRange then
+r.CFrame=CFrame.new(tr.Position-V3(0,S.UnderDist,0))
+end
+end
+if S.Orbit and not S.SitOnHead and not S.BackLock and not S.UnderFeet then
+local tgt=oth()[pi]
+local tr=tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
+if tr and (tr.Position-r.Position).Magnitude<S.TargetRange then
+oAng=oAng+math.rad(S.OrbitSpeed)*dt
+local pos=tr.Position+V3(math.cos(oAng),0,math.sin(oAng))*S.OrbitDist
+r.CFrame=CFrame.lookAt(pos,V3(tr.Position.X,pos.Y,tr.Position.Z))
+end
+end
+end)
+local lgT,lgF=0,false
+local function fkLag(on)
+if not on then
+lgF=false
+lgT=0
+local r=root()
+if r then r.Anchored=false end
+end
+end
+RS.Heartbeat:Connect(function(dt)
+if not S.FakeLag then return end
+local r=root()
+if not r then return end
+lgT=lgT+dt
+if lgF then
+if lgT>=S.LagMs/1000 then
+r.Anchored=false
+lgF=false
+lgT=0
+end
+else
+if lgT>=S.LagGap/1000 then
+r.Anchored=true
+lgF=true
+lgT=0
+end
+end
+end)
+local function nHd(origin)
+local best,bd=nil,S.TrackRange
+for _,p in ipairs(oth()) do
+local c=p.Character
+local hd=c and c:FindFirstChild("Head")
+local h=c and c:FindFirstChildOfClass("Humanoid")
+if hd and h and h.Health>0 then
+local d=(hd.Position-origin).Magnitude
+if d<bd then bd=d best=hd end
+end
+end
+return best
+end
+if hookmetamethod and getnamecallmethod and setnamecallmethod and checkcaller and newcclosure then
+local oldNC
+oldNC=hookmetamethod(game,"__namecall",newcclosure(function(self,...)
+local m=getnamecallmethod()
+if S.BulletTrack and m=="Raycast" and self==workspace and not checkcaller() then
+local a={...}
+if typeof(a[1])=="Vector3" and typeof(a[2])=="Vector3" then
+local hd=nHd(a[1])
+if hd then
+local dir=hd.Position-a[1]
+a[2]=dir.Unit*math.max(a[2].Magnitude,dir.Magnitude+5)
+setnamecallmethod(m)
+return oldNC(self,unpack(a))
+end
+end
+setnamecallmethod(m)
+end
+return oldNC(self,...)
+end))
+end
+workspace.DescendantAdded:Connect(function(o)
+if not S.BulletTrack or not o:IsA("BasePart") or o.Anchored then return end
+task.defer(function()
+local r=root()
+if not r or not o.Parent then return end
+if me.Character and o:IsDescendantOf(me.Character) then return end
+if (o.Position-r.Position).Magnitude>12 then return end
+local sp=o.AssemblyLinearVelocity.Magnitude
+if sp<30 then return end
+for _,p in ipairs(P:GetPlayers()) do
+if p.Character and o:IsDescendantOf(p.Character) then return end
+end
+local t=nHd(o.Position)
+if not t then return end
+local con
+con=RS.Heartbeat:Connect(function()
+if not o.Parent or not t.Parent or not S.BulletTrack then con:Disconnect() return end
+o.AssemblyLinearVelocity=(t.Position-o.Position).Unit*sp
+end)
+task.delay(5,function() if con then con:Disconnect() end end)
+end)
+end)
+UIS.InputBegan:Connect(function(input,gp)
+if gp then return end
+if input.UserInputType == MB2 or input.UserInputType == UT then
+aimH=true
+end
+end)
+UIS.InputEnded:Connect(function(input,gp)
+if gp then return end
+if input.UserInputType == MB2 or input.UserInputType == UT then
+aimH=false
+end
+end)
+RS.RenderStepped:Connect(function()
+if not S.AimLock or not aimH then return end
+local myChar=gc()
+if not myChar then return end
+local myHead=myChar:FindFirstChild("Head")
+if not myHead then return end
+local cam=workspace.CurrentCamera
+local cTg,cDs=nil,math.huge
+for _,player in ipairs(P:GetPlayers()) do
+if player == me then continue end
+if not player.Character then continue end
+local thd=player.Character:FindFirstChild("Head")
+if not thd then continue end
+local dist=(thd.Position - myHead.Position).Magnitude
+if dist < S.AimRange and dist < cDs then
+cDs=dist
+cTg=thd
+end
+end
+if cTg then
+cam.CFrame=CFrame.new(cam.CFrame.Position, cTg.Position)
+end
+end)
+local function fly(on)
+if bv then bv:Destroy() bv=nil end
+local r=root()
+local h=hum()
+if not h then return end
+h.PlatformStand=on
+if on and r then bv=new("BodyVelocity",{MaxForce=Vector3.one*100000},r) end
+end
+local function noclip(on)
+local c=gc()
+if not c then return end
+for _,part in ipairs(c:GetDescendants()) do
+if part:IsA("BasePart") then part.CanCollide=not on end
+end
+end
+local function antifall(on)
+local h=hum()
+if h then h:SetStateEnabled(Enum.HumanoidStateType.FallingDown,not on) end
+end
+local lastSafe
+RS.Stepped:Connect(function()
+if not S.AntiFling then lastSafe=nil return end
+for _,p in ipairs(oth()) do
+local c=p.Character
+if c then
+for _,part in ipairs(c:GetDescendants()) do
+if part:IsA("BasePart") then part.CanCollide=false end
+end
+end
+end
+local r=root()
+if not r then return end
+local lin=r.AssemblyLinearVelocity
+local horiz=V3(lin.X,0,lin.Z).Magnitude
+local limit=math.max(S.Speed,S.Fly and S.FlySpeed or 0)+60
+if r.AssemblyAngularVelocity.Magnitude>40 or horiz>limit or lin.Y>150 then
+r.AssemblyLinearVelocity=Vector3.zero
+r.AssemblyAngularVelocity=Vector3.zero
+if lastSafe then r.CFrame=lastSafe end
+else
+lastSafe=r.CFrame
+end
+end)
+local function sit()
+local h=hum()
+if h then h.Sit=not h.Sit end
+end
+local function espAdd(player)
+local char=player.Character
+if not char or char:FindFirstChild("HaoESP") then return end
+new("Highlight",{Name="HaoESP",Adornee=char,FillColor=CR(255,60,60),OutlineColor=cW,FillTransparency=.5,DepthMode=Enum.HighlightDepthMode.AlwaysOnTop},char)
+end
+local function espAll(on)
+for _,player in ipairs(oth()) do
+if on then
+espAdd(player)
+else
+local c=player.Character
+local hl=c and c:FindFirstChild("HaoESP")
+if hl then hl:Destroy() end
+end
+end
+end
+local function espHook(player)
+if player==me then return end
+player.CharacterAdded:Connect(function(c)
+if not S.ESP then return end
+task.wait(0.2)
+espAdd(player)
+end)
+end
+for _,player in ipairs(P:GetPlayers()) do espHook(player) end
+P.PlayerAdded:Connect(espHook)
+local function refresh()
+if not pl then return end
+local o=oth()
+if #o==0 then pi=1 pl.Text="目标: (无)" else pi=math.clamp(pi,1,#o) pl.Text="目标: "..o[pi].DisplayName end
+end
+local function tp()
+local tList=oth()
+if pi > #tList then return end
+local p=tList[pi]
+local r=root()
+local t=p and p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+if r and t then r.CFrame=t.CFrame*CFrame.new(0,0,3) end
+end
+P.PlayerAdded:Connect(refresh)
+P.PlayerRemoving:Connect(function() task.defer(refresh) end)
+RS.RenderStepped:Connect(function()
+local cam=workspace.CurrentCamera
+cam.FieldOfView=S.FOV
+if S.Fly and bv and bv.Parent then
+local h=hum()
+if not h then return end
+local m=cam.CFrame:VectorToObjectSpace(h.MoveDirection)
+bv.Velocity=(cam.CFrame.LookVector*-m.Z+cam.CFrame.RightVector*m.X)*S.FlySpeed
+end
+end)
+RS.Stepped:Connect(function()
+if S.Noclip then
+local c=gc()
+if c then
+for _,part in ipairs(c:GetDescendants()) do if part:IsA("BasePart") then part.CanCollide=false end end
+end
+end
+end)
+UIS.JumpRequest:Connect(function() local h=hum() if S.Inf and h then h:ChangeState(Enum.HumanoidStateType.Jumping) end end)
+me.CharacterAdded:Connect(function(c)
+c:WaitForChild("Humanoid")
+c:WaitForChild("HumanoidRootPart")
+bv=nil
+apply()
+if S.Fly then fly(true) end
+if S.Air then air(true) end
+end)
+local old=me:WaitForChild("PlayerGui"):FindFirstChild("HaoHub")
+if old then old:Destroy() end
+local gui=new("ScreenGui",{Name="HaoHub",ResetOnSpawn=false},me:WaitForChild("PlayerGui"))
+local W,H=430,292
+local TITLE_H=40
+local win=rc(new("Frame",{Size=UF(W,H),Position=UN(.5,-W/2,.5,-H/2),BackgroundColor3=cB,ClipsDescendants=true},gui),14)
+new("UIStroke",{Color=cA,Transparency=.35,Thickness=1.5},win)
+local title=new("Frame",{Size=UN(1,0,0,TITLE_H),BackgroundColor3=cP,BorderSizePixel=0},win)
+new("TextLabel",{Size=UN(0,120,1,0),Position=UF(16,0),BackgroundTransparency=1,Text="HAO HUB",TextColor3=cA,Font=FK,TextSize=17,TextXAlignment=XL},title)
+new("TextLabel",{Size=UN(0,40,1,0),Position=UF(96,0),BackgroundTransparency=1,Text="V2",TextColor3=cC,Font=FB,TextSize=12,TextXAlignment=XL},title)
+local function tb(t,x,c)
+return rc(new("TextButton",{Size=UF(26,26),Position=UN(1,x,0,7),BackgroundColor3=c,Text=t,TextColor3=cW,TextSize=14,Font=FB,AutoButtonColor=true},title),13)
+end
+local minB,clB=tb("–",-62,cQ),tb("×",-32,cX)
+local body=new("Frame",{Size=UN(1,0,1,-TITLE_H),Position=UF(0,TITLE_H),BackgroundTransparency=1},win)
+local side=new("Frame",{Size=UN(0,96,1,0),BackgroundColor3=cP,BorderSizePixel=0},body)
+new("UIListLayout",{Padding=UD(0,6),SortOrder=LO},side)
+new("UIPadding",{PaddingTop=UD(0,10),PaddingLeft=UD(0,8),PaddingRight=UD(0,8)},side)
+local content=new("Frame",{Size=UN(1,-96,1,0),Position=UF(96,0),BackgroundTransparency=1},body)
+local pages,tabBtns={}, {}
+local function selT(name)
+for n,pg in pairs(pages) do pg.Visible=(n==name) end
+for n,b in pairs(tabBtns) do
+local on=(n==name)
+TS:Create(b,TweenInfo.new(.15),{BackgroundColor3=on and cA or cP,TextColor3=on and cW or cS}):Play()
+end
+end
+local tOrd=0
+local function addTab(name)
+tOrd+=1
+local b=rc(new("TextButton",{Size=UN(1,0,0,32),BackgroundColor3=cP,Text=name,TextColor3=cS,Font=FB,TextSize=14,AutoButtonColor=false,LayoutOrder=tOrd},side),8)
+local pg=new("ScrollingFrame",{Size=UN(1,0,1,0),BackgroundTransparency=1,BorderSizePixel=0,ScrollBarThickness=3,ScrollBarImageColor3=cA,CanvasSize=UN(),AutomaticCanvasSize=AY,Visible=false},content)
+new("UIListLayout",{Padding=UD(0,6),SortOrder=LO},pg)
+new("UIPadding",{PaddingTop=UD(0,10),PaddingBottom=UD(0,10),PaddingLeft=UD(0,10),PaddingRight=UD(0,10)},pg)
+pages[name]=pg
+tabBtns[name]=b
+b.Activated:Connect(function() selT(name) end)
+return pg
+end
+local ord=0
+local function nOrd() ord+=1 return ord end
+local function bRow(pg)
+local f=rc(new("Frame",{Size=UN(1,-4,0,36),BackgroundColor3=cP,LayoutOrder=nOrd()},pg),8)
+local l=new("TextLabel",{Size=UN(1,-110,1,0),Position=UF(12,0),BackgroundTransparency=1,TextColor3=cT,Font=FG,TextSize=14,TextXAlignment=XL,TextTruncate=AE},f)
+return f,l
+end
+local function aTg(pg,name,key,cb)
+local b=rc(new("TextButton",{Size=UN(1,-4,0,36),BackgroundColor3=cP,Text="",AutoButtonColor=false,LayoutOrder=nOrd()},pg),8)
+new("TextLabel",{Size=UN(1,-70,1,0),Position=UF(12,0),BackgroundTransparency=1,Text=name,TextColor3=cT,Font=FG,TextSize=14,TextXAlignment=XL},b)
+local track=rc(new("Frame",{Size=UF(40,20),Position=UN(1,-52,.5,-10),BackgroundColor3=cO},b),10)
+local knob=rc(new("Frame",{Size=UF(14,14),Position=UN(0,3,.5,-7),BackgroundColor3=cW},track),7)
+local function set(on)
+local info=TweenInfo.new(.15,Enum.EasingStyle.Quad)
+TS:Create(knob,info,{Position=on and UN(1,-17,.5,-7) or UN(0,3,.5,-7)}):Play()
+TS:Create(track,info,{BackgroundColor3=on and cA or cO}):Play()
+end
+set(S[key]==true)
+b.Activated:Connect(function()
+local on=not S[key]
+S[key]=on
+set(on)
+if cb then cb(on) end
+end)
+end
+local function aSt(pg,name,key,step,mn,mx)
+local f,l=bRow(pg)
+local function u() l.Text=name..": "..S[key] end u()
+for j,s in ipairs({"−","+"}) do
+local btn=rc(new("TextButton",{Size=UF(30,26),Position=UN(1,-72+(j-1)*36,.5,-13),BackgroundColor3=cQ,Text=s,TextColor3=cC,TextSize=16,Font=FB},f),7)
+btn.Activated:Connect(function()
+S[key]=math.clamp(S[key]+(j==1 and -1 or 1)*step,mn,mx)
+u() apply()
+end)
+end
+end
+local function aBt(pg,name,fn,danger)
+local c=danger and cX or cA
+rc(new("TextButton",{Size=UN(1,-4,0,36),BackgroundColor3=c,Text=name,TextColor3=cW,Font=FB,TextSize=14,LayoutOrder=nOrd()},pg),8).Activated:Connect(fn)
+end
+local function aPP(pg)
+local f,l=bRow(pg)
+pl=l
+refresh()
+for j,s in ipairs({"◀","▶"}) do
+rc(new("TextButton",{Size=UF(30,26),Position=UN(1,-72+(j-1)*36,.5,-13),BackgroundColor3=cQ,Text=s,TextColor3=cC,TextSize=14,Font=FB},f),7).Activated:Connect(function()
+local n=#oth()
+if n>0 then pi=(pi-1+(j==1 and -1 or 1))%n+1 refresh() end
+end)
+end
+end
+local function aIC(pg)
+local f=rc(new("Frame",{Size=UN(1,-4,0,66),BackgroundColor3=cP,LayoutOrder=nOrd()},pg),8)
+local nameL=new("TextLabel",{Size=UN(1,-24,0,20),Position=UF(12,6),BackgroundTransparency=1,Text="名字: (无)",TextColor3=cT,Font=FG,TextSize=14,TextXAlignment=XL,TextTruncate=AE},f)
+local hpL=new("TextLabel",{Size=UN(1,-24,0,20),Position=UF(12,28),BackgroundTransparency=1,Text="血量: -",TextColor3=cT,Font=FG,TextSize=14,TextXAlignment=XL},f)
+local barBg=rc(new("Frame",{Size=UN(1,-24,0,6),Position=UN(0,12,1,-12),BackgroundColor3=cO},f),3)
+local bar=rc(new("Frame",{Size=UN(0,0,1,0),BackgroundColor3=cC},barBg),3)
+task.spawn(function()
+while f.Parent do
+task.wait(0.2)
+local p=oth()[pi]
+if p then
+nameL.Text="名字: "..p.DisplayName.." (@"..p.Name..")"
+local h=p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+if h then
+local mh=math.max(h.MaxHealth,1)
+local hp=math.clamp(h.Health,0,mh)
+local ratio=hp/mh
+hpL.Text=string.format("血量: %d / %d",math.floor(hp+.5),math.floor(mh+.5))
+bar.Size=UN(ratio,0,1,0)
+bar.BackgroundColor3=Color3.fromHSV(ratio*0.33,.8,1)
+else
+hpL.Text="血量: -"
+bar.Size=UN(0,0,1,0)
+end
+else
+nameL.Text="名字: (无)"
+hpL.Text="血量: -"
+bar.Size=UN(0,0,1,0)
+end
+end
+end)
+end
+local pMove=addTab("通用")
+aTg(pMove,"飞行","Fly",fly)
+aSt(pMove,"飞行速度","FlySpeed",10,10,300)
+aSt(pMove,"速度","Speed",16,16,800)
+aSt(pMove,"跳跃高度","Jump",10,50,300)
+aTg(pMove,"无限跳跃","Inf")
+aTg(pMove,"穿墙","Noclip",noclip)
+aTg(pMove,"踏空行走","Air",air)
+aTg(pMove,"防摔","AntiFall",antifall)
+aTg(pMove,"防甩飞","AntiFling")
+aTg(pMove,"夜视模式","NightVision",nightVision)
+aTg(pMove,"透视全部玩家","ESP",espAll)
+aSt(pMove,"视野","FOV",30,10,120)
+aTg(pMove,"人物旋转","Spin")
+aSt(pMove,"旋转速度","SpinSpeed",10,10,300)
+aTg(pMove,"假延迟","FakeLag",fkLag)
+aSt(pMove,"卡顿时长(ms)","LagMs",50,50,2000)
+aSt(pMove,"卡顿间隔(ms)","LagGap",50,50,2000)
+aBt(pMove,"坐下/站起",sit)
+local pCombat=addTab("自瞄")
+aTg(pCombat,"自瞄","AimLock")
+aSt(pCombat,"自瞄范围","AimRange",50,10,500)
+aTg(pCombat,"子弹追踪","BulletTrack")
+aSt(pCombat,"追踪范围","TrackRange",50,50,1000)
+local pPlayer=addTab("玩家")
+aPP(pPlayer)
+aIC(pPlayer)
+aBt(pPlayer,"刷新玩家列表",refresh)
+aBt(pPlayer,"传送到目标玩家",tp)
+aTg(pPlayer,"坐在玩家头上","SitOnHead")
+aSt(pPlayer,"坐头距离","SitDist",1,1,30)
+aTg(pPlayer,"传送背后锁定","BackLock")
+aSt(pPlayer,"锁定距离","BackDist",1,1,30)
+aTg(pPlayer,"锁在玩家脚下","UnderFeet")
+aSt(pPlayer,"脚下距离","UnderDist",1,1,30)
+aTg(pPlayer,"绕玩家旋转","Orbit")
+aSt(pPlayer,"旋转距离","OrbitDist",1,2,50)
+aSt(pPlayer,"环绕速度","OrbitSpeed",30,30,1080)
+local pMisc=addTab("其他")
+aBt(pMisc,"强制重生",function() local h=hum() if h then h.Health=0 end end,true)
+selT("通用")
+local dr,d0,p0
+title.InputBegan:Connect(function(i)
+if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==UT then
+dr,d0,p0=true,i.Position,win.Position
+i.Changed:Connect(function() if i.UserInputState==Enum.UserInputState.End then dr=false end end)
+end
+end)
+UIS.InputChanged:Connect(function(i)
+if dr and (i.UserInputType==Enum.UserInputType.MouseMovement or i.UserInputType==UT) then
+local delta=i.Position-d0
+win.Position=UN(p0.X.Scale,p0.X.Offset+delta.X,p0.Y.Scale,p0.Y.Offset+delta.Y)
+end
+end)
+local mini=false
+minB.Activated:Connect(function()
+mini=not mini
+body.Visible=not mini
+win.Size=UF(W,mini and TITLE_H or H)
+end)
+clB.Activated:Connect(function() win.Visible=false end)
+local fab=rc(new("TextButton",{Size=UF(46,46),Position=UN(0,14,.5,-23),BackgroundColor3=cP,Text="H",TextColor3=cA,Font=FK,TextSize=22},gui),23)
+new("UIStroke",{Color=cA,Thickness=1.5,Transparency=.3},fab)
+fab.Activated:Connect(function() win.Visible=not win.Visible end)
+apply()
